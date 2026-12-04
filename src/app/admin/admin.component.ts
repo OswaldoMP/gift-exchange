@@ -2,7 +2,11 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Participant, UserRole } from '../models/participant-entity';
+import {
+  Participant,
+  UpdateParticipantAdminPayload,
+  UserRole,
+} from '../models/participant-entity';
 import { Exchanges, mergeExchangeConfig } from '../models/exchanges.entity';
 import { LocalDbService } from '../services/local-db.service';
 import { AlertService } from '../services/alert-service.service';
@@ -16,13 +20,34 @@ import {
   SearchableSelectComponent,
   SelectOption,
 } from '../shared/searchable-select/searchable-select.component';
+import { ChangePasswordModalComponent } from '../shared/change-password-modal/change-password-modal.component';
 
 type AdminTab = 'participants' | 'config';
+type ParticipantStatusFilter = 'active' | 'deleted' | 'all';
+
+export interface ParticipantFormState {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  avatarUrl: string;
+  is_ready: boolean;
+  wheel_played: boolean;
+}
+
+export interface TemporaryCredentialsModalState {
+  title: string;
+  subtitle: string;
+  participantName: string;
+  email: string;
+  temporaryPassword: string;
+  mustChangePassword: boolean;
+}
 
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchableSelectComponent],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent, ChangePasswordModalComponent],
   templateUrl: './admin.component.html',
   styleUrls: ['./admin.component.css']
 })
@@ -33,12 +58,16 @@ export class AdminComponent implements OnInit {
 
   activeTab = signal<AdminTab>('participants');
   participants = signal<Participant[]>([]);
+  deletedParticipants = signal<Participant[]>([]);
+  participantFilter = signal<ParticipantStatusFilter>('active');
+  participantSearch = signal<string>('');
   loading = signal<boolean>(false);
   drawLoading = signal<boolean>(false);
   savingConfig = signal<boolean>(false);
   notifyingEmail = signal<boolean>(false);
   updatingRoleId = signal<string | null>(null);
   updatingWheelId = signal<string | null>(null);
+  restoringId = signal<string | null>(null);
   expandedParticipantId = signal<string | null>(null);
   hasAssignments = signal<boolean>(false);
   showConfirm = signal<boolean>(false);
@@ -46,6 +75,30 @@ export class AdminComponent implements OnInit {
   currentAdminParticipantId = signal<string | null>(null);
   gifts = signal<GiftEntity[]>([]);
   removedGifts = signal<GiftEntity[]>([]);
+
+  // Participant edit modal state
+  showParticipantModal = signal<boolean>(false);
+  participantSaving = signal<boolean>(false);
+  participantFormError = signal<string>('');
+  participantForm: ParticipantFormState = this.createEmptyParticipantForm();
+
+  // Delete confirmation modal state
+  deleteTarget = signal<Participant | null>(null);
+  deletingParticipant = signal<boolean>(false);
+
+  // Reset password modal state
+  resetPasswordTarget = signal<Participant | null>(null);
+  resetPasswordInput = signal<string>('');
+  resetPasswordSaving = signal<boolean>(false);
+  resetPasswordError = signal<string>('');
+
+  // Temporary credentials modal state
+  tempCredentials = signal<TemporaryCredentialsModalState | null>(null);
+  copiedField = signal<'password' | 'message' | null>(null);
+
+  // Admin own change password modal state
+  showChangePasswordModal = signal<boolean>(false);
+  mustChangePassword = signal<boolean>(false);
 
   // Manual secret santa reassignment modal state
   showManualModal = signal<boolean>(false);
@@ -58,6 +111,30 @@ export class AdminComponent implements OnInit {
   readyCount = computed(() => this.participants().filter(p => !!p.is_ready).length);
   assignedCount = computed(() => this.participants().filter(p => !!p.friend_id).length);
   adminCount = computed(() => this.participants().filter(p => this.isParticipantAdmin(p)).length);
+  deletedCount = computed(() => this.deletedParticipants().length);
+  totalParticipantsCount = computed(
+    () => this.participants().length + this.deletedParticipants().length
+  );
+
+  filteredParticipants = computed<Participant[]>(() => {
+    const filter = this.participantFilter();
+    const base =
+      filter === 'active'
+        ? this.participants()
+        : filter === 'deleted'
+          ? this.deletedParticipants()
+          : [...this.participants(), ...this.deletedParticipants()];
+
+    const query = this.participantSearch().trim().toLowerCase();
+    if (!query) {
+      return base;
+    }
+
+    return base.filter((p) => {
+      const haystack = `${p.name || ''} ${p.email || ''} ${p.id || ''}`.toLowerCase();
+      return haystack.includes(query);
+    });
+  });
 
   giverSelectOptions = computed<SelectOption[]>(() =>
     this.participants()
@@ -123,6 +200,10 @@ export class AdminComponent implements OnInit {
       const isAdmin = this.isParticipantAdmin(participant);
       this.isAdminSession.set(isAdmin);
       this.currentAdminParticipantId.set(participant.id || null);
+      if (participant.must_change_password) {
+        this.mustChangePassword.set(true);
+        this.showChangePasswordModal.set(true);
+      }
       if (!isAdmin) {
         this.router.navigate(['/intercambio']);
         return;
@@ -139,26 +220,338 @@ export class AdminComponent implements OnInit {
     this.activeTab.set(tab);
   }
 
+  setParticipantFilter(filter: ParticipantStatusFilter): void {
+    this.participantFilter.set(filter);
+    this.expandedParticipantId.set(null);
+  }
+
+  onParticipantSearchChange(value: string): void {
+    this.participantSearch.set(value);
+  }
+
   isParticipantAdmin(participant: Participant): boolean {
     return !!participant.is_admin || participant.role === 'admin';
+  }
+
+  isParticipantDeleted(participant: Participant): boolean {
+    return Boolean(participant.is_deleted || participant.deleted_at);
   }
 
   isCurrentAdmin(participant: Participant): boolean {
     return !!participant.id && participant.id === this.currentAdminParticipantId();
   }
 
+  canDeleteParticipant(participant: Participant): boolean {
+    if (this.isParticipantDeleted(participant) || this.isCurrentAdmin(participant)) {
+      return false;
+    }
+    if (this.isParticipantAdmin(participant) && this.adminCount() <= 1) {
+      return false;
+    }
+    return true;
+  }
+
+  private createEmptyParticipantForm(): ParticipantFormState {
+    return {
+      id: '',
+      name: '',
+      email: '',
+      role: 'participant',
+      avatarUrl: '',
+      is_ready: false,
+      wheel_played: false,
+    };
+  }
+
+  private extractApiError(error: any, fallback: string): string {
+    return (
+      error?.error?.error?.message ||
+      error?.error?.message ||
+      error?.message ||
+      fallback
+    );
+  }
+
   async loadParticipants(): Promise<void> {
     this.loading.set(true);
     try {
-      const data = await this.localDbService.getAllParticipants();
-      this.participants.set(data);
-      this.hasAssignments.set(data.some(p => !!p.friend_id));
+      const data = await this.localDbService.getAllParticipants(true);
+      const active = data.filter(p => !this.isParticipantDeleted(p));
+      const deleted = data.filter(p => this.isParticipantDeleted(p));
+      this.participants.set(active);
+      this.deletedParticipants.set(deleted);
+      this.hasAssignments.set(active.some(p => !!p.friend_id));
     } catch (error) {
       console.error(error);
       this.alertService.error('No pudimos cargar la información', 'Intenta nuevamente en unos segundos.');
     } finally {
       this.loading.set(false);
     }
+  }
+
+  openEditParticipantModal(participant: Participant, event?: Event): void {
+    event?.stopPropagation();
+    if (!participant.id || this.isParticipantDeleted(participant)) {
+      return;
+    }
+    this.participantFormError.set('');
+    this.participantForm = {
+      id: participant.id,
+      name: participant.name || '',
+      email: participant.email || '',
+      role: this.isParticipantAdmin(participant) ? 'admin' : 'participant',
+      avatarUrl: participant.avatarUrl || '',
+      is_ready: Boolean(participant.is_ready),
+      wheel_played: Boolean(participant.wheel_played),
+    };
+    this.showParticipantModal.set(true);
+  }
+
+  closeParticipantModal(): void {
+    if (this.participantSaving()) return;
+    this.showParticipantModal.set(false);
+    this.participantFormError.set('');
+  }
+
+  isEditingCurrentAdmin(): boolean {
+    return (
+      Boolean(this.participantForm.id) &&
+      this.participantForm.id === this.currentAdminParticipantId()
+    );
+  }
+
+  async saveParticipantForm(): Promise<void> {
+    if (this.participantSaving()) return;
+
+    const participantId = this.participantForm.id;
+    if (!participantId) return;
+
+    const name = this.participantForm.name.trim();
+    const email = this.participantForm.email.trim();
+    if (!name) {
+      this.participantFormError.set('El nombre del participante es obligatorio.');
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.participantFormError.set('Ingresa un correo electrónico válido.');
+      return;
+    }
+
+    const payload: UpdateParticipantAdminPayload = {
+      name,
+      email,
+      avatarUrl: this.participantForm.avatarUrl.trim(),
+      is_ready: this.participantForm.is_ready,
+      wheel_played: this.participantForm.wheel_played,
+    };
+    if (!this.isEditingCurrentAdmin()) {
+      payload.role = this.participantForm.role;
+    }
+
+    this.participantSaving.set(true);
+    this.participantFormError.set('');
+    try {
+      const updated = await this.localDbService.updateParticipantByAdmin(participantId, payload);
+      this.participants.update(list =>
+        list.map(item => (item.id === updated.id ? updated : item))
+      );
+      this.showParticipantModal.set(false);
+      this.alertService.success(
+        'Participante actualizado',
+        `Se guardaron los cambios de ${updated.name || name}.`
+      );
+    } catch (error) {
+      console.error(error);
+      const msg = this.extractApiError(error, 'No se pudo actualizar el participante.');
+      this.participantFormError.set(msg);
+      this.alertService.error('Error al actualizar participante', msg);
+    } finally {
+      this.participantSaving.set(false);
+    }
+  }
+
+  openResetPasswordModal(participant: Participant, event?: Event): void {
+    event?.stopPropagation();
+    if (!participant.id || this.isParticipantDeleted(participant)) return;
+    if (this.isCurrentAdmin(participant)) {
+      this.alertService.info(
+        'Usa tu opción de cambio de contraseña',
+        'Para actualizar tu propia cuenta usa el botón "Cambiar mi contraseña".'
+      );
+      return;
+    }
+    this.resetPasswordTarget.set(participant);
+    this.resetPasswordInput.set('');
+    this.resetPasswordError.set('');
+  }
+
+  closeResetPasswordModal(): void {
+    if (this.resetPasswordSaving()) return;
+    this.resetPasswordTarget.set(null);
+    this.resetPasswordInput.set('');
+    this.resetPasswordError.set('');
+  }
+
+  async confirmResetParticipantPassword(): Promise<void> {
+    const target = this.resetPasswordTarget();
+    if (!target?.id || this.resetPasswordSaving()) return;
+
+    const customPassword = this.resetPasswordInput().trim();
+    if (customPassword && customPassword.length < 6) {
+      this.resetPasswordError.set('La contraseña temporal debe tener al menos 6 caracteres.');
+      return;
+    }
+
+    this.resetPasswordSaving.set(true);
+    this.resetPasswordError.set('');
+    try {
+      const res = await this.localDbService.resetParticipantPassword(
+        target.id,
+        customPassword || undefined
+      );
+      this.participants.update(list =>
+        list.map(item =>
+          item.id === target.id ? { ...item, must_change_password: true } : item
+        )
+      );
+      this.resetPasswordTarget.set(null);
+      this.resetPasswordInput.set('');
+      this.tempCredentials.set({
+        title: 'Contraseña temporal generada',
+        subtitle:
+          'Todas las sesiones activas del participante fueron cerradas. Comparte esta clave temporal; el sistema le pedirá cambiarla al iniciar sesión.',
+        participantName: target.name || `Participante ${target.id}`,
+        email: res.email || target.email || '',
+        temporaryPassword: res.temporaryPassword,
+        mustChangePassword: res.must_change_password,
+      });
+      this.copiedField.set(null);
+      this.alertService.success(
+        'Contraseña reiniciada',
+        `Se generó una nueva contraseña temporal para ${target.name}.`
+      );
+    } catch (error) {
+      console.error(error);
+      const msg = this.extractApiError(error, 'No se pudo reiniciar la contraseña.');
+      this.resetPasswordError.set(msg);
+      this.alertService.error('Error al reiniciar contraseña', msg);
+    } finally {
+      this.resetPasswordSaving.set(false);
+    }
+  }
+
+  closeTempCredentialsModal(): void {
+    this.tempCredentials.set(null);
+    this.copiedField.set(null);
+  }
+
+  async copyTemporaryCredentials(mode: 'password' | 'message'): Promise<void> {
+    const creds = this.tempCredentials();
+    if (!creds) return;
+    const text =
+      mode === 'password'
+        ? creds.temporaryPassword
+        : `Hola ${creds.participantName}, tus credenciales de acceso para ${this.eventForm.event_title} son:\nCorreo: ${creds.email}\nContraseña temporal: ${creds.temporaryPassword}${creds.mustChangePassword ? '\nAl iniciar sesión se te pedirá elegir una nueva contraseña.' : ''}`;
+
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        this.copiedField.set(mode);
+        this.alertService.success(
+          'Copiado al portapapeles',
+          mode === 'password'
+            ? 'Contraseña temporal copiada.'
+            : 'Mensaje de acceso copiado para compartir.'
+        );
+      }
+    } catch {
+      this.alertService.info('Copiado manual', 'Selecciona y copia el texto mostrado en pantalla.');
+    }
+  }
+
+  openDeleteConfirmModal(participant: Participant, event?: Event): void {
+    event?.stopPropagation();
+    if (!participant.id || !this.canDeleteParticipant(participant)) {
+      this.alertService.warning(
+        'Acción no permitida',
+        this.isCurrentAdmin(participant)
+          ? 'No puedes eliminar tu propia cuenta de administrador.'
+          : 'Debe existir al menos un administrador activo en el sistema.'
+      );
+      return;
+    }
+    this.deleteTarget.set(participant);
+  }
+
+  closeDeleteConfirmModal(): void {
+    if (this.deletingParticipant()) return;
+    this.deleteTarget.set(null);
+  }
+
+  async confirmDeleteParticipant(): Promise<void> {
+    const target = this.deleteTarget();
+    if (!target?.id || this.deletingParticipant()) return;
+
+    this.deletingParticipant.set(true);
+    try {
+      const res = await this.localDbService.deleteParticipant(target.id);
+      this.deleteTarget.set(null);
+      if (this.expandedParticipantId() === target.id) {
+        this.expandedParticipantId.set(null);
+      }
+
+      if (res.requiresRedraw) {
+        this.alertService.warning(
+          'Participante eliminado · Requiere reajuste del sorteo',
+          `${target.name} fue desactivado y se limpió la asignación de ${res.affectedGiverIds.length} participante(s) afectado(s). Genera un nuevo sorteo o reasigna manualmente.`,
+          7000
+        );
+      } else {
+        this.alertService.success(
+          'Participante eliminado',
+          `${target.name} fue desactivado. Puedes restaurarlo desde el filtro Eliminados.`
+        );
+      }
+
+      await this.loadParticipants();
+    } catch (error) {
+      console.error(error);
+      const msg = this.extractApiError(error, 'No se pudo eliminar al participante.');
+      this.alertService.error('Error al eliminar participante', msg);
+    } finally {
+      this.deletingParticipant.set(false);
+    }
+  }
+
+  async restoreParticipant(participant: Participant, event?: Event): Promise<void> {
+    event?.stopPropagation();
+    if (!participant.id || this.restoringId()) return;
+
+    this.restoringId.set(participant.id);
+    try {
+      const restored = await this.localDbService.restoreParticipant(participant.id);
+      this.alertService.success(
+        'Participante restaurado',
+        `${restored.name || participant.name} vuelve a estar activo y puede iniciar sesión.`
+      );
+      await this.loadParticipants();
+    } catch (error) {
+      console.error(error);
+      const msg = this.extractApiError(error, 'No se pudo restaurar al participante.');
+      this.alertService.error('Error al restaurar', msg);
+    } finally {
+      this.restoringId.set(null);
+    }
+  }
+
+  formatDeletedAt(value?: string | null): string {
+    if (!value) return '';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleString('es-MX', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
   }
 
   async loadGifts(): Promise<void> {
@@ -390,6 +783,28 @@ export class AdminComponent implements OnInit {
 
   goToExchange(): void {
     this.router.navigate(['/intercambio']);
+  }
+
+  openChangePasswordModal(): void {
+    this.showChangePasswordModal.set(true);
+  }
+
+  closeChangePasswordModal(): void {
+    if (this.mustChangePassword()) return;
+    this.showChangePasswordModal.set(false);
+  }
+
+  onAdminPasswordChanged(): void {
+    this.mustChangePassword.set(false);
+    this.showChangePasswordModal.set(false);
+  }
+
+  async signOutFromAdmin(): Promise<void> {
+    await this.localDbService.signOut();
+    localStorage.removeItem('uuid');
+    localStorage.removeItem('username');
+    localStorage.removeItem('auth_token');
+    this.router.navigate(['/login']);
   }
 
   async performDraw(): Promise<void> {

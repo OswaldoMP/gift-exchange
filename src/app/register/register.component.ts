@@ -56,7 +56,7 @@ export class RegisterComponent implements OnInit {
       const detail =
         error.message === 'User already registered'
           ? `Ese correo ya está registrado en ${this.eventConfig().event_title}. Intenta iniciar sesión.`
-          : `${this.fullName()}, hemos tenido un problema al crear tu cuenta. Inténtalo más tarde.`;
+          : error.message || `${this.fullName()}, hemos tenido un problema al crear tu cuenta. Inténtalo más tarde.`;
       this.alertService.error('Registro fallido', detail);
       this.isLoading.set(false);
       return;

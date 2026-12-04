@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { LocalDbService } from '../services/local-db.service';
 import { Exchanges, mergeExchangeConfig } from '../models/exchanges.entity';
 import { ActivatedRoute, Router } from '@angular/router';
+import { ChangePasswordModalComponent } from '../shared/change-password-modal/change-password-modal.component';
 
 export interface WheelSlice {
   id: string;
@@ -39,7 +40,7 @@ const BULB_PALETTE = ['#ffe082', '#ff5a72', '#52e5a5', '#fff8e1'];
 @Component({
   selector: 'app-exchange',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ChangePasswordModalComponent],
   templateUrl: './exchange.component.html',
   styleUrl: './exchange.component.css'
 })
@@ -57,6 +58,7 @@ export class ExchangeComponent implements OnInit, OnDestroy {
 
   expandedUserId: string | null = null;
   selectedGift: Gift | null = null;
+  previewFriendGift: Gift | null = null;
   newGift: Gift | null = null;
   userEmail: string = '';
   assignedFriend: any;
@@ -80,6 +82,8 @@ export class ExchangeComponent implements OnInit, OnDestroy {
   isAdminUser = signal<boolean>(false);
   showConfirm = signal<boolean>(false);
   showTextDraw = signal<string>('');
+  showChangePasswordModal = signal<boolean>(false);
+  mustChangePassword = signal<boolean>(false);
 
   constructor(
     public participantService: ParticipantServiceService,
@@ -95,6 +99,10 @@ export class ExchangeComponent implements OnInit, OnDestroy {
         this.assignedFriend = this.currentUser.friend_id;
         this.wheelAlreadyPlayed = Boolean(this.currentUser.wheel_played);
         this.isAdminUser.set(!!this.currentUser.is_admin || this.currentUser.role === 'admin');
+        if (this.currentUser.must_change_password) {
+          this.mustChangePassword.set(true);
+          this.showChangePasswordModal.set(true);
+        }
       });
       localDbService.getParticipants(uuid).then(res => {
         this.participants = res;
@@ -192,6 +200,39 @@ export class ExchangeComponent implements OnInit, OnDestroy {
   openGift(gift: Gift) {
     this.selectedGift = { ...gift };
     document.body.style.overflow = 'hidden';
+  }
+
+  openFriendGiftPreview(gift: Gift) {
+    this.previewFriendGift = { ...gift };
+    document.body.style.overflow = 'hidden';
+  }
+
+  closeFriendGiftPreview() {
+    this.previewFriendGift = null;
+    document.body.style.overflow = '';
+  }
+
+  getSafeGiftLink(rawLink?: string): string | null {
+    const trimmed = (rawLink || '').trim();
+    if (!trimmed) {
+      return null;
+    }
+    const candidate = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)
+        ? `https://${trimmed}`
+        : null;
+    if (!candidate) {
+      return null;
+    }
+    try {
+      const parsed = new URL(candidate);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+        ? parsed.toString()
+        : null;
+    } catch {
+      return null;
+    }
   }
 
   openDialogNewGift() {
@@ -427,5 +468,20 @@ export class ExchangeComponent implements OnInit, OnDestroy {
 
   goToAdminDashboard() {
     this.router.navigate(['/admin']);
+  }
+
+  openChangePasswordModal(): void {
+    this.showChangePasswordModal.set(true);
+  }
+
+  closeChangePasswordModal(): void {
+    if (this.mustChangePassword()) return;
+    this.showChangePasswordModal.set(false);
+  }
+
+  onPasswordChanged(): void {
+    this.mustChangePassword.set(false);
+    this.showChangePasswordModal.set(false);
+    this.currentUser = { ...this.currentUser, must_change_password: false };
   }
 }

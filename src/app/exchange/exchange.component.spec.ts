@@ -111,8 +111,10 @@ describe('ExchangeComponent (#assignedView states)', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.participation .empty-state')).toBeNull();
     expect(el.querySelector('.wheel-btn')).toBeNull();
-    expect(el.querySelector('.assigned-card h3')?.textContent).toContain('Sofía Morales');
-    expect(el.querySelectorAll('.gift-grid.alt li').length).toBe(1);
+    expect(el.querySelector('.participation.secret-santa-revealed')).not.toBeNull();
+    expect(el.querySelector('.santa-garland-lights')).not.toBeNull();
+    expect(el.querySelector('.assigned-card.festive-spotlight h3')?.textContent).toContain('Sofía Morales');
+    expect(el.querySelectorAll('.gift-grid.alt.festive-gifts li').length).toBe(1);
   });
 
   it('builds readable SVG wheel slices for up to 50 participants', () => {
@@ -127,5 +129,35 @@ describe('ExchangeComponent (#assignedView states)', () => {
     expect(slices.length).toBe(50);
     expect(slices[0].fontSize).toBeLessThan(8);
     expect(slices[0].color).not.toBe(slices[49].color);
+  });
+
+  it('opens read-only preview modal with external link for assigned friend gifts instead of edit modal', () => {
+    component.assignedFriend = '2';
+    component.wheelAlreadyPlayed = true;
+    fixture.detectChanges();
+
+    const giftItem = fixture.nativeElement.querySelector('.gift-grid.alt.festive-gifts li') as HTMLElement;
+    giftItem.click();
+    fixture.detectChanges();
+
+    expect(component.selectedGift).toBeNull();
+    expect(component.previewFriendGift?.title).toBe('Audífonos');
+
+    const previewCard = fixture.nativeElement.querySelector('.friend-gift-preview-card') as HTMLElement;
+    expect(previewCard).not.toBeNull();
+    expect(previewCard.querySelector('input')).toBeNull();
+
+    const externalLink = previewCard.querySelector('a.external-link-btn') as HTMLAnchorElement;
+    expect(externalLink).not.toBeNull();
+    expect(externalLink.getAttribute('href')).toBe('https://example.com/');
+    expect(externalLink.getAttribute('target')).toBe('_blank');
+    expect(externalLink.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('normalizes valid web links and rejects unsafe protocols in getSafeGiftLink', () => {
+    expect(component.getSafeGiftLink('amazon.com.mx/regalo')).toBe('https://amazon.com.mx/regalo');
+    expect(component.getSafeGiftLink('https://liverpool.com.mx')).toBe('https://liverpool.com.mx/');
+    expect(component.getSafeGiftLink('javascript:alert(1)')).toBeNull();
+    expect(component.getSafeGiftLink('')).toBeNull();
   });
 });

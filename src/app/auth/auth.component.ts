@@ -102,7 +102,11 @@ export class AuthComponent implements OnInit {
       } else if (error.message === 'Invalid login credentials') {
         this.alertService.error('Datos incorrectos', 'Correo o contraseña incorrectos', 4000);
       } else {
-        this.alertService.error('Error de conexión', 'No pudimos conectar con el servidor local del intercambio.', 4000);
+        this.alertService.error(
+          'No se pudo iniciar sesión',
+          error.message || 'No pudimos conectar con el servidor local del intercambio.',
+          5000
+        );
       }
 
       this.isLoading.set(false);
@@ -111,11 +115,19 @@ export class AuthComponent implements OnInit {
 
     this.isLoading.set(false);
     this.setLocalStore(data);
-    this.alertService.success(
-      '¡Bienvenido de vuelta!',
-      `Has iniciado sesión en ${this.eventConfig().event_title}`,
-      3800
-    );
+    if (data?.user?.must_change_password) {
+      this.alertService.info(
+        'Contraseña temporal detectada',
+        'Por seguridad, actualiza tu contraseña antes de continuar.',
+        5000
+      );
+    } else {
+      this.alertService.success(
+        '¡Bienvenido de vuelta!',
+        `Has iniciado sesión en ${this.eventConfig().event_title}`,
+        3800
+      );
+    }
     this.router.navigate(['/intercambio']);
   }
 

@@ -525,35 +525,406 @@ button:not(:disabled):active {
   color: var(--accent-emerald);
 }
 
-/* Assigned Friend Card */
+/* Assigned Friend Card & Christmas Secret Santa Showcase */
+.card.participation.secret-santa-assigned {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(232, 194, 122, 0.34);
+  box-shadow:
+    var(--shadow-card),
+    0 0 28px rgba(232, 194, 122, 0.08);
+}
+
+.card.participation.secret-santa-revealed {
+  border-color: rgba(232, 194, 122, 0.52);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(196, 30, 58, 0.22), transparent 52%),
+    radial-gradient(circle at 92% 95%, rgba(20, 107, 58, 0.22), transparent 55%),
+    linear-gradient(160deg, rgba(22, 30, 44, 0.94), rgba(11, 18, 28, 0.92));
+  box-shadow:
+    0 24px 55px rgba(0, 0, 0, 0.5),
+    0 0 38px rgba(232, 194, 122, 0.16),
+    inset 0 1px 0 rgba(246, 220, 164, 0.24);
+  animation: festiveCardGlow 4.5s ease-in-out infinite alternate;
+}
+
+.card.participation.secret-santa-revealed::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #c41e3a 0 18px,
+    #f6dca4 18px 34px,
+    #1b8a4e 34px 52px
+  );
+  opacity: 0.9;
+  z-index: 2;
+}
+
+.santa-garland-lights {
+  position: absolute;
+  top: 4px;
+  left: 1rem;
+  right: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.santa-garland-lights .bulb {
+  width: 8px;
+  height: 11px;
+  border-radius: 50% 50% 60% 60%;
+  display: inline-block;
+  animation: festiveBulbTwinkle 1.8s ease-in-out infinite alternate;
+}
+
+.santa-garland-lights .bulb:nth-child(2n) {
+  animation-delay: 0.45s;
+}
+
+.santa-garland-lights .bulb:nth-child(3n) {
+  animation-delay: 0.9s;
+}
+
+.santa-garland-lights .b-red {
+  background: #ff5a72;
+  box-shadow: 0 0 10px rgba(255, 90, 114, 0.85);
+}
+
+.santa-garland-lights .b-gold {
+  background: #ffe082;
+  box-shadow: 0 0 10px rgba(255, 224, 130, 0.9);
+}
+
+.santa-garland-lights .b-green {
+  background: #4ade9f;
+  box-shadow: 0 0 10px rgba(74, 222, 159, 0.85);
+}
+
+.santa-garland-lights .b-warm {
+  background: #fff4d6;
+  box-shadow: 0 0 10px rgba(255, 244, 214, 0.85);
+}
+
+.santa-snow-flakes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.santa-snow-flakes .flake {
+  position: absolute;
+  color: rgba(246, 220, 164, 0.32);
+  font-size: 0.95rem;
+  animation: festiveFloat 6s ease-in-out infinite;
+}
+
+.santa-snow-flakes .f1 {
+  top: 16%;
+  right: 9%;
+  animation-delay: 0s;
+}
+
+.santa-snow-flakes .f2 {
+  top: 38%;
+  right: 4%;
+  font-size: 0.72rem;
+  color: rgba(255, 248, 220, 0.36);
+  animation-delay: 1.4s;
+}
+
+.santa-snow-flakes .f3 {
+  bottom: 14%;
+  right: 11%;
+  font-size: 1.05rem;
+  color: rgba(74, 222, 159, 0.25);
+  animation-delay: 2.3s;
+}
+
+.santa-snow-flakes .f4 {
+  top: 22%;
+  left: 5%;
+  font-size: 0.7rem;
+  color: rgba(255, 130, 150, 0.28);
+  animation-delay: 3.1s;
+}
+
+.card.participation.secret-santa-revealed > header,
+.card.participation.secret-santa-revealed .assigned-card,
+.card.participation.secret-santa-revealed .festive-gifts-block {
+  position: relative;
+  z-index: 1;
+}
+
 .assigned-card {
   display: flex;
   align-items: center;
   gap: 1rem;
   margin-top: 1.15rem;
-  padding: 1.1rem 1.2rem;
+  padding: 1.15rem 1.25rem;
   border-color: rgba(74, 222, 159, 0.32);
   background: linear-gradient(135deg, rgba(74, 222, 159, 0.08), rgba(232, 194, 122, 0.06));
   animation: uiFadeUp 0.35s var(--ease-out) both;
 }
 
+.assigned-card.festive-spotlight {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(246, 220, 164, 0.58);
+  border-radius: var(--r-lg);
+  background: linear-gradient(
+    130deg,
+    rgba(196, 30, 58, 0.26) 0%,
+    rgba(232, 194, 122, 0.16) 52%,
+    rgba(20, 107, 58, 0.24) 100%
+  );
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.35),
+    0 0 24px rgba(232, 194, 122, 0.18),
+    inset 0 1px 0 rgba(255, 248, 224, 0.25);
+}
+
+.assigned-card.festive-spotlight::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  left: -65%;
+  width: 48%;
+  height: 180%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 248, 220, 0.14),
+    transparent
+  );
+  transform: rotate(22deg);
+  animation: festiveShimmer 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.festive-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
 .assigned-card img {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  border: 2px solid rgba(74, 222, 159, 0.55);
+  border: 2.5px solid var(--accent-gold-bright);
+  box-shadow:
+    0 0 0 4px rgba(196, 30, 58, 0.28),
+    0 0 18px rgba(232, 194, 122, 0.38);
   object-fit: cover;
+  display: block;
+}
+
+.avatar-ornament {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #10202e;
+  border: 1.5px solid var(--accent-gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.assigned-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.festive-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.62rem;
+  margin-bottom: 0.32rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #fff3d1;
+  background: rgba(196, 30, 58, 0.35);
+  border: 1px solid rgba(246, 220, 164, 0.45);
 }
 
 .assigned-card h3 {
-  margin: 0 0 0.2rem;
-  font-size: 1.25rem;
+  margin: 0 0 0.22rem;
+  font-size: clamp(1.3rem, 2.2vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.18;
 }
 
-.assigned-card p {
+.festive-friend-name {
+  background: linear-gradient(115deg, #fffdf4 0%, #f6dca4 55%, #ffd275 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(232, 194, 122, 0.3));
+}
+
+.assigned-card p,
+.festive-gift-counter {
   margin: 0;
   font-size: 0.84rem;
+  color: #e4ebf5;
+  font-weight: 500;
+}
+
+.festive-gifts-block {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px dashed rgba(246, 220, 164, 0.3);
+}
+
+.festive-gifts-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.festive-gifts-header span {
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--accent-gold-bright);
+}
+
+.festive-gifts-header small {
+  font-size: 0.74rem;
   color: var(--text-secondary);
+}
+
+.festive-empty {
+  border-color: rgba(246, 220, 164, 0.32);
+  background: rgba(232, 194, 122, 0.05);
+}
+
+.gift-grid.alt.festive-gifts {
+  margin-top: 0;
+}
+
+.gift-grid.alt.festive-gifts li {
+  animation: uiFadeUp 0.42s var(--ease-out) both;
+}
+
+.gift-chip.festive-gift-chip {
+  position: relative;
+  overflow: hidden;
+  padding: 1rem 1.05rem 1rem 1.25rem;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.055),
+    rgba(232, 194, 122, 0.08) 65%,
+    rgba(196, 30, 58, 0.08)
+  );
+  border: 1px solid rgba(246, 220, 164, 0.34);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+.gift-chip.festive-gift-chip::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, #e35d75, #f6dca4, #4ade9f);
+}
+
+.gift-grid.alt.festive-gifts li:nth-child(2n) .gift-chip.festive-gift-chip::before {
+  background: linear-gradient(180deg, #4ade9f, #f6dca4, #e35d75);
+}
+
+.gift-chip.festive-gift-chip:hover {
+  transform: translateY(-3px);
+  border-color: rgba(246, 220, 164, 0.72);
+  background: linear-gradient(
+    135deg,
+    rgba(196, 30, 58, 0.16),
+    rgba(232, 194, 122, 0.14) 60%,
+    rgba(20, 107, 58, 0.16)
+  );
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.35),
+    0 0 20px rgba(232, 194, 122, 0.2);
+}
+
+.gift-chip.festive-gift-chip p {
+  color: #fffaf0;
+}
+
+.gift-chip.festive-gift-chip small {
+  color: #cdd8e6;
+}
+
+.festive-gift-icon {
+  filter: drop-shadow(0 2px 8px rgba(232, 194, 122, 0.38));
+}
+
+@keyframes festiveCardGlow {
+  from {
+    box-shadow:
+      0 24px 55px rgba(0, 0, 0, 0.5),
+      0 0 30px rgba(232, 194, 122, 0.14),
+      inset 0 1px 0 rgba(246, 220, 164, 0.2);
+  }
+  to {
+    box-shadow:
+      0 24px 55px rgba(0, 0, 0, 0.5),
+      0 0 44px rgba(196, 30, 58, 0.22),
+      0 0 26px rgba(232, 194, 122, 0.22),
+      inset 0 1px 0 rgba(246, 220, 164, 0.32);
+  }
+}
+
+@keyframes festiveBulbTwinkle {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes festiveShimmer {
+  0%,
+  72% {
+    left: -65%;
+  }
+  100% {
+    left: 135%;
+  }
+}
+
+@keyframes festiveFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translateY(-7px) rotate(10deg);
+    opacity: 0.52;
+  }
 }
 
 /* Secondary Grid */
@@ -728,6 +1099,96 @@ button:not(:disabled):active {
 
 .modal-actions .action-group.hidden {
   display: none;
+}
+
+/* Secret Santa Gift Read-Only Preview Modal */
+.friend-gift-preview-card {
+  max-width: 480px;
+  border-color: rgba(246, 220, 164, 0.45);
+  background:
+    radial-gradient(circle at top right, rgba(196, 30, 58, 0.2), transparent 55%),
+    radial-gradient(circle at bottom left, rgba(20, 107, 58, 0.18), transparent 55%),
+    var(--surface-solid);
+  box-shadow:
+    var(--shadow-modal),
+    0 0 32px rgba(232, 194, 122, 0.14);
+}
+
+.friend-gift-preview-card header h3 {
+  font-size: 1.45rem;
+  color: var(--accent-gold-bright);
+}
+
+.preview-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.preview-row {
+  padding: 0.9rem 1rem;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.preview-row span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+}
+
+.preview-row strong {
+  font-size: 0.96rem;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.preview-muted {
+  color: var(--text-secondary) !important;
+  font-weight: 500;
+}
+
+.preview-link {
+  color: var(--accent-gold-bright);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  word-break: break-all;
+  transition: color 0.18s ease;
+}
+
+.preview-link:hover {
+  color: #fff6dc;
+}
+
+.preview-actions {
+  justify-content: flex-end;
+}
+
+.external-link-btn {
+  border-radius: var(--r-md);
+  padding: 0.72rem 1.15rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: linear-gradient(135deg, var(--accent-gold-bright), #d89b43);
+  color: #081018;
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease;
+}
+
+.external-link-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(232, 194, 122, 0.24);
 }
 
 /* Festive Christmas Wheel */

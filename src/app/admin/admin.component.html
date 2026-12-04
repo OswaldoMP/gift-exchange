@@ -25,6 +25,7 @@
         </div>
         <div class="header-actions">
             <button class="ghost" (click)="goToExchange()">Ir al intercambio</button>
+            <button class="ghost" (click)="openChangePasswordModal()">Cambiar mi contraseña</button>
             <button
                 class="ghost manual-btn"
                 (click)="openManualModal()"
@@ -50,7 +51,7 @@
             class="tab-btn"
             [class.active]="activeTab() === 'participants'"
             (click)="setTab('participants')">
-            Participantes y roles
+            Gestión de participantes
         </button>
         <button
             type="button"
@@ -62,6 +63,42 @@
     </nav>
 
     <div class="admin-table glass" *ngIf="activeTab() === 'participants'">
+        <div class="crud-toolbar">
+            <div class="filter-pills" role="tablist" aria-label="Filtrar participantes">
+                <button
+                    type="button"
+                    class="pill-btn"
+                    [class.active]="participantFilter() === 'active'"
+                    (click)="setParticipantFilter('active')">
+                    Activos <span>{{ participants().length }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="pill-btn"
+                    [class.active]="participantFilter() === 'deleted'"
+                    (click)="setParticipantFilter('deleted')">
+                    Eliminados <span>{{ deletedCount() }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="pill-btn"
+                    [class.active]="participantFilter() === 'all'"
+                    (click)="setParticipantFilter('all')">
+                    Todos <span>{{ totalParticipantsCount() }}</span>
+                </button>
+            </div>
+
+            <div class="toolbar-right">
+                <input
+                    type="search"
+                    class="search-input"
+                    [ngModel]="participantSearch()"
+                    (ngModelChange)="onParticipantSearchChange($event)"
+                    placeholder="Buscar por nombre o correo..."
+                    aria-label="Buscar participantes" />
+            </div>
+        </div>
+
         <div class="row header">
             <span>Participante</span>
             <span>Rol</span>
@@ -69,9 +106,33 @@
             <span>Amigo secreto</span>
         </div>
 
-        <div class="row accordion" *ngFor="let participant of participants()" (click)="toggleDetails(participant)">
+        <div class="empty-list" *ngIf="!filteredParticipants().length">
+            <p *ngIf="participantSearch().trim()">
+                No se encontraron participantes que coincidan con "{{ participantSearch() }}".
+            </p>
+            <p *ngIf="!participantSearch().trim() && participantFilter() === 'deleted'">
+                No hay participantes eliminados en este momento.
+            </p>
+            <p *ngIf="!participantSearch().trim() && participantFilter() !== 'deleted'">
+                Aún no hay participantes registrados en el intercambio.
+            </p>
+        </div>
+
+        <div
+            class="row accordion"
+            [class.deleted-row]="isParticipantDeleted(participant)"
+            *ngFor="let participant of filteredParticipants()"
+            (click)="toggleDetails(participant)">
             <div class="cell">
-                <p class="name">{{ participant.name }}</p>
+                <p class="name">
+                    {{ participant.name }}
+                    <span class="mini-tag temp-pass" *ngIf="participant.must_change_password && !isParticipantDeleted(participant)">
+                        Clave temporal
+                    </span>
+                    <span class="mini-tag deleted" *ngIf="isParticipantDeleted(participant)">
+                        Eliminado
+                    </span>
+                </p>
                 <p class="meta">{{ participant.email || ('ID: ' + participant.id) }}</p>
             </div>
             <div class="cell">
@@ -80,29 +141,71 @@
                 </span>
             </div>
             <div class="cell">
-                <span class="badge" [class.ready]="participant.is_ready">
-                  {{ participant.is_ready ? 'Listo' : 'Pendiente' }}
+                <span
+                    class="badge"
+                    [class.deleted-badge]="isParticipantDeleted(participant)"
+                    [class.ready]="!isParticipantDeleted(participant) && participant.is_ready">
+                  {{
+                      isParticipantDeleted(participant)
+                          ? 'Desactivado'
+                          : (participant.is_ready ? 'Listo' : 'Pendiente')
+                  }}
                 </span>
             </div>
             <div class="cell friend-cell">
                 <div class="friend">
-                    {{ getFriendName(participant) }}
+                    {{ isParticipantDeleted(participant) ? 'Cuenta desactivada' : getFriendName(participant) }}
                 </div>
                 <span class="chevron" [class.open]="isExpanded(participant)">⌃</span>
             </div>
-            <div class="details" *ngIf="isExpanded(participant)">
+            <div class="details" *ngIf="isExpanded(participant)" (click)="$event.stopPropagation()">
                 <div class="participant-profile">
                     <h4>Detalles del participante</h4>
                     <p><strong>ID:</strong> {{ participant.id }}</p>
                     <p><strong>Correo:</strong> {{ participant.email || 'Sin correo registrado' }}</p>
                     <p><strong>Rol actual:</strong> {{ isParticipantAdmin(participant) ? 'Admin (Super Admin)' : 'Participant' }}</p>
-                    <p>
+                    <p *ngIf="!isParticipantDeleted(participant)">
+                        <strong>Contraseña:</strong>
+                        <span class="badge wheel-state" [class.ready]="!participant.must_change_password">
+                            {{ participant.must_change_password ? 'Temporal (pendiente de cambio)' : 'Definida por usuario' }}
+                        </span>
+                    </p>
+                    <p *ngIf="!isParticipantDeleted(participant)">
                         <strong>Ruleta:</strong>
                         <span class="badge wheel-state" [class.ready]="participant.wheel_played">
                             {{ participant.wheel_played ? 'Girada' : 'Pendiente' }}
                         </span>
                     </p>
-                    <div class="role-actions">
+                    <p *ngIf="isParticipantDeleted(participant)">
+                        <strong>Eliminado el:</strong> {{ formatDeletedAt(participant.deleted_at) || 'Desactivado' }}
+                    </p>
+
+                    <div class="role-actions" *ngIf="!isParticipantDeleted(participant)">
+                        <p class="action-group-label">Cuenta y seguridad</p>
+                        <div class="action-row">
+                            <button
+                                type="button"
+                                class="ghost edit-participant-btn"
+                                (click)="openEditParticipantModal(participant, $event)">
+                                Editar participante
+                            </button>
+                            <button
+                                type="button"
+                                class="ghost reset-password-btn"
+                                [disabled]="isCurrentAdmin(participant)"
+                                (click)="openResetPasswordModal(participant, $event)">
+                                Restaurar contraseña
+                            </button>
+                            <button
+                                type="button"
+                                class="danger delete-participant-btn"
+                                [disabled]="!canDeleteParticipant(participant)"
+                                (click)="openDeleteConfirmModal(participant, $event)">
+                                Eliminar
+                            </button>
+                        </div>
+
+                        <p class="action-group-label">Permisos y sorteo</p>
                         <div class="action-row">
                             <button
                                 type="button"
@@ -135,7 +238,22 @@
                             </button>
                         </div>
                         <small class="muted" *ngIf="isParticipantAdmin(participant) && isCurrentAdmin(participant)">
-                            Tu sesión actual de administrador no puede degradarse.
+                            Tu sesión actual de administrador no puede degradarse, eliminarse ni reiniciarse desde aquí; usa "Cambiar mi contraseña".
+                        </small>
+                    </div>
+
+                    <div class="role-actions" *ngIf="isParticipantDeleted(participant)">
+                        <div class="action-row">
+                            <button
+                                type="button"
+                                class="primary restore-participant-btn"
+                                [disabled]="restoringId() === participant.id"
+                                (click)="restoreParticipant(participant, $event)">
+                                {{ restoringId() === participant.id ? 'Restaurando...' : 'Restaurar participante' }}
+                            </button>
+                        </div>
+                        <small class="muted">
+                            Al restaurar, el participante vuelve a estar activo y podrá iniciar sesión con sus credenciales previas.
                         </small>
                     </div>
                 </div>
@@ -433,6 +551,217 @@
         </div>
     </div>
 </div>
+
+<div class="confirm-overlay" *ngIf="showParticipantModal()">
+    <div class="crud-modal-card glass">
+        <div class="manual-modal-header">
+            <div>
+                <p class="eyebrow">Gestión de participantes</p>
+                <h3>Editar participante</h3>
+                <p class="muted">
+                    Actualiza los datos, correo, rol o estados de sorteo del participante.
+                </p>
+            </div>
+            <button type="button" class="modal-close" (click)="closeParticipantModal()" [disabled]="participantSaving()" aria-label="Cerrar">×</button>
+        </div>
+
+        <form class="crud-form" (ngSubmit)="saveParticipantForm()">
+            <div class="crud-grid">
+                <label class="field">
+                    <span>Nombre completo *</span>
+                    <input
+                        type="text"
+                        name="participantName"
+                        [(ngModel)]="participantForm.name"
+                        placeholder="Ej. Sofía Méndez"
+                        maxlength="120"
+                        required />
+                </label>
+
+                <label class="field">
+                    <span>Correo electrónico *</span>
+                    <input
+                        type="email"
+                        name="participantEmail"
+                        [(ngModel)]="participantForm.email"
+                        placeholder="sofia@intercambio.com"
+                        required />
+                </label>
+
+                <label class="field">
+                    <span>Rol de acceso</span>
+                    <select
+                        name="participantRole"
+                        [(ngModel)]="participantForm.role"
+                        [disabled]="isEditingCurrentAdmin()">
+                        <option value="participant">Participante</option>
+                        <option value="admin">Administrador</option>
+                    </select>
+                </label>
+
+                <label class="field">
+                    <span>URL de avatar (opcional)</span>
+                    <input
+                        type="url"
+                        name="participantAvatar"
+                        [(ngModel)]="participantForm.avatarUrl"
+                        placeholder="https://..." />
+                </label>
+            </div>
+
+            <div class="crud-switches">
+                <label class="checkbox-card">
+                    <input
+                        type="checkbox"
+                        name="participantIsReady"
+                        [(ngModel)]="participantForm.is_ready" />
+                    <div>
+                        <strong>Listo para el sorteo</strong>
+                        <small class="muted">Indica si el participante confirmó su participación.</small>
+                    </div>
+                </label>
+
+                <label class="checkbox-card">
+                    <input
+                        type="checkbox"
+                        name="participantWheelPlayed"
+                        [(ngModel)]="participantForm.wheel_played" />
+                    <div>
+                        <strong>Ruleta girada</strong>
+                        <small class="muted">Desmárcalo si deseas permitir que gire la ruleta nuevamente.</small>
+                    </div>
+                </label>
+            </div>
+
+            <div class="rule-banner error" *ngIf="participantFormError()" role="alert">
+                <p>{{ participantFormError() }}</p>
+            </div>
+
+            <div class="manual-modal-actions">
+                <button type="button" class="ghost" (click)="closeParticipantModal()" [disabled]="participantSaving()">
+                    Cancelar
+                </button>
+                <button type="submit" class="primary" [disabled]="participantSaving()">
+                    {{ participantSaving() ? 'Guardando...' : 'Guardar cambios' }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="confirm-overlay" *ngIf="resetPasswordTarget() as target">
+    <div class="crud-modal-card compact glass">
+        <div class="manual-modal-header">
+            <div>
+                <p class="eyebrow">Seguridad · Reinicio de acceso</p>
+                <h3>Restaurar contraseña</h3>
+                <p class="muted">
+                    Genera una nueva contraseña temporal para <strong>{{ target.name }}</strong> ({{ target.email }}).
+                </p>
+            </div>
+            <button type="button" class="modal-close" (click)="closeResetPasswordModal()" [disabled]="resetPasswordSaving()" aria-label="Cerrar">×</button>
+        </div>
+
+        <div class="rule-banner warning">
+            <p>
+                Todas las sesiones activas de este participante serán cerradas de inmediato y el sistema le pedirá crear una nueva contraseña en su próximo inicio de sesión.
+            </p>
+        </div>
+
+        <label class="field">
+            <span>Contraseña temporal personalizada (opcional)</span>
+            <input
+                type="text"
+                [ngModel]="resetPasswordInput()"
+                (ngModelChange)="resetPasswordInput.set($event)"
+                placeholder="Dejar vacío para generar automáticamente (10 caracteres)"
+                autocomplete="off" />
+        </label>
+
+        <div class="rule-banner error" *ngIf="resetPasswordError()" role="alert">
+            <p>{{ resetPasswordError() }}</p>
+        </div>
+
+        <div class="manual-modal-actions">
+            <button type="button" class="ghost" (click)="closeResetPasswordModal()" [disabled]="resetPasswordSaving()">
+                Cancelar
+            </button>
+            <button type="button" class="primary" (click)="confirmResetParticipantPassword()" [disabled]="resetPasswordSaving()">
+                {{ resetPasswordSaving() ? 'Generando clave...' : 'Generar contraseña temporal' }}
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="confirm-overlay" *ngIf="tempCredentials() as creds">
+    <div class="crud-modal-card compact glass">
+        <div class="manual-modal-header">
+            <div>
+                <p class="eyebrow">Credenciales temporales</p>
+                <h3>{{ creds.title }}</h3>
+                <p class="muted">{{ creds.subtitle }}</p>
+            </div>
+            <button type="button" class="modal-close" (click)="closeTempCredentialsModal()" aria-label="Cerrar">×</button>
+        </div>
+
+        <div class="credentials-box">
+            <div class="cred-row">
+                <span>Participante</span>
+                <strong>{{ creds.participantName }}</strong>
+            </div>
+            <div class="cred-row">
+                <span>Correo</span>
+                <strong>{{ creds.email }}</strong>
+            </div>
+            <div class="cred-row password-row">
+                <span>Contraseña temporal</span>
+                <code class="temp-password-value">{{ creds.temporaryPassword }}</code>
+            </div>
+        </div>
+
+        <div class="rule-banner warning">
+            <p>
+                Guarda o comparte esta contraseña ahora. No se envía automáticamente por correo y no podrá volver a consultarse después de cerrar esta ventana.
+            </p>
+        </div>
+
+        <div class="manual-modal-actions">
+            <button type="button" class="ghost" (click)="copyTemporaryCredentials('password')">
+                {{ copiedField() === 'password' ? '✓ Contraseña copiada' : 'Copiar contraseña' }}
+            </button>
+            <button type="button" class="ghost" (click)="copyTemporaryCredentials('message')">
+                {{ copiedField() === 'message' ? '✓ Mensaje copiado' : 'Copiar mensaje completo' }}
+            </button>
+            <button type="button" class="primary" (click)="closeTempCredentialsModal()">
+                Listo
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="confirm-overlay" *ngIf="deleteTarget() as target">
+    <div class="confirm-card glass">
+        <h3>Eliminar participante</h3>
+        <p>
+            ¿Deseas desactivar a <strong>{{ target.name }}</strong> ({{ target.email || ('ID ' + target.id) }})?
+            Sus sesiones activas se cerrarán, no podrá iniciar sesión y si alguien lo tenía asignado como amigo secreto se limpiará esa asignación. Podrás restaurarlo después desde el filtro <strong>Eliminados</strong>.
+        </p>
+        <div class="confirm-actions">
+            <button type="button" class="ghost" (click)="closeDeleteConfirmModal()" [disabled]="deletingParticipant()">Cancelar</button>
+            <button type="button" class="danger" (click)="confirmDeleteParticipant()" [disabled]="deletingParticipant()">
+                {{ deletingParticipant() ? 'Eliminando...' : 'Sí, eliminar' }}
+            </button>
+        </div>
+    </div>
+</div>
+
+<app-change-password-modal
+    [open]="showChangePasswordModal()"
+    [forced]="mustChangePassword()"
+    (closed)="closeChangePasswordModal()"
+    (passwordChanged)="onAdminPasswordChanged()"
+    (signOutRequested)="signOutFromAdmin()">
+</app-change-password-modal>
 
 <ng-template #loadingState>
     <div class="loading glass">
