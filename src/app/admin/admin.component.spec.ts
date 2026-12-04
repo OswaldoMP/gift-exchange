@@ -46,6 +46,12 @@ describe('AdminComponent', () => {
       'adminUpdateParticipantWheelStatus',
       'assignSecretSanta',
       'notifySecretSanta',
+      'updateParticipantByAdmin',
+      'deleteParticipant',
+      'restoreParticipant',
+      'resetParticipantPassword',
+      'changePassword',
+      'signOut',
     ]);
     localDbSpy.getParticipant.and.resolveTo(adminUser);
     localDbSpy.getAllParticipants.and.resolveTo([adminUser, regularUser]);
@@ -179,5 +185,77 @@ describe('AdminComponent', () => {
     component.updateManualPair(0, 'receiverId', '2');
     component.onMultiGiversChange(['1', '2']);
     expect(component.manualPairs()[0].receiverId).toBe('2');
+  });
+
+  it('edits an existing participant via PUT endpoint', async () => {
+    localDbSpy.updateParticipantByAdmin.and.resolveTo({
+      ...regularUser,
+      name: 'Laura G. Editada',
+      email: 'laura.nueva@navidad2026.com',
+    });
+
+    component.openEditParticipantModal(regularUser);
+    component.participantForm.name = 'Laura G. Editada';
+    component.participantForm.email = 'laura.nueva@navidad2026.com';
+
+    await component.saveParticipantForm();
+
+    expect(localDbSpy.updateParticipantByAdmin).toHaveBeenCalledWith(
+      '2',
+      jasmine.objectContaining({
+        name: 'Laura G. Editada',
+        email: 'laura.nueva@navidad2026.com',
+      })
+    );
+    expect(component.participants().find(p => p.id === '2')?.name).toBe('Laura G. Editada');
+  });
+
+  it('resets a participant password and opens temporary credentials modal', async () => {
+    localDbSpy.resetParticipantPassword.and.resolveTo({
+      ok: true,
+      participantId: '2',
+      email: 'laura@navidad2026.com',
+      temporaryPassword: 'ResetKey99',
+      must_change_password: true,
+    });
+
+    component.openResetPasswordModal(regularUser);
+    await component.confirmResetParticipantPassword();
+
+    expect(localDbSpy.resetParticipantPassword).toHaveBeenCalledWith('2', undefined);
+    expect(component.resetPasswordTarget()).toBeNull();
+    expect(component.tempCredentials()?.temporaryPassword).toBe('ResetKey99');
+    expect(component.participants().find(p => p.id === '2')?.must_change_password).toBeTrue();
+  });
+
+  it('soft-deletes and restores a participant cleanly', async () => {
+    const deletedRegular: Participant = {
+      ...regularUser,
+      is_deleted: true,
+      deleted_at: '2026-12-03T12:00:00.000Z',
+    };
+    localDbSpy.deleteParticipant.and.resolveTo({
+      ok: true,
+      participant: deletedRegular,
+      affectedGiverIds: ['1'],
+      requiresRedraw: true,
+    });
+    localDbSpy.getAllParticipants.and.resolveTo([adminUser, deletedRegular]);
+
+    component.openDeleteConfirmModal(regularUser);
+    await component.confirmDeleteParticipant();
+
+    expect(localDbSpy.deleteParticipant).toHaveBeenCalledWith('2');
+    expect(component.participants().length).toBe(1);
+    expect(component.deletedParticipants().length).toBe(1);
+
+    localDbSpy.restoreParticipant.and.resolveTo({ ...regularUser, is_deleted: false, deleted_at: null });
+    localDbSpy.getAllParticipants.and.resolveTo([adminUser, regularUser]);
+
+    await component.restoreParticipant(deletedRegular);
+
+    expect(localDbSpy.restoreParticipant).toHaveBeenCalledWith('2');
+    expect(component.participants().length).toBe(2);
+    expect(component.deletedParticipants().length).toBe(0);
   });
 });

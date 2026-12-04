@@ -14,6 +14,33 @@ export interface Participant {
   is_admin?: boolean;
   wheel_played?: boolean;
   role?: UserRole;
+  must_change_password?: boolean;
+  deleted_at?: string | null;
+  is_deleted?: boolean;
+}
+
+export interface UpdateParticipantAdminPayload {
+  name?: string;
+  email?: string;
+  role?: UserRole;
+  avatarUrl?: string;
+  is_ready?: boolean;
+  wheel_played?: boolean;
+}
+
+export interface SoftDeleteParticipantResponse {
+  ok: boolean;
+  participant: Participant;
+  affectedGiverIds: string[];
+  requiresRedraw: boolean;
+}
+
+export interface ResetParticipantPasswordResponse {
+  ok: boolean;
+  participantId: string;
+  email: string;
+  temporaryPassword: string;
+  must_change_password: boolean;
 }
 
 export interface ParticipantEntity {

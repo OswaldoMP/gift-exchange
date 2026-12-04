@@ -2,7 +2,13 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../enviroments/enviroment';
-import { Participant, UserRole } from '../models/participant-entity';
+import {
+  Participant,
+  ResetParticipantPasswordResponse,
+  SoftDeleteParticipantResponse,
+  UpdateParticipantAdminPayload,
+  UserRole,
+} from '../models/participant-entity';
 import { Gift, GiftEntity } from '../models/Gift';
 import { Exchanges, mergeExchangeConfig } from '../models/exchanges.entity';
 
@@ -14,9 +20,19 @@ export interface LocalAuthUser {
   id: string;
   email: string;
   role: string;
+  email_confirmed?: boolean;
+  must_change_password?: boolean;
   user_metadata: {
     username: string;
   };
+}
+
+export interface ChangePasswordResponse {
+  data: {
+    ok: boolean;
+    user: LocalAuthUser;
+  } | null;
+  error: AuthError | null;
 }
 
 export interface LocalAuthSession {
@@ -231,6 +247,27 @@ export class LocalDbService {
     }
   }
 
+  async changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<ChangePasswordResponse> {
+    try {
+      const response = await firstValueFrom(
+        this.http.post<ChangePasswordResponse>(
+          `${this.apiUrl}/auth/change-password`,
+          { currentPassword, newPassword },
+          { headers: this.getAuthHeaders() }
+        )
+      );
+      return response;
+    } catch (error) {
+      return {
+        data: null,
+        error: this.extractError(error, 'No se pudo actualizar la contraseña.'),
+      };
+    }
+  }
+
   async getParticipants(oauthId: string): Promise<Participant[]> {
     return firstValueFrom(
       this.http.get<Participant[]>(`${this.apiUrl}/participants`, {
@@ -240,11 +277,75 @@ export class LocalDbService {
     );
   }
 
-  async getAllParticipants(): Promise<Participant[]> {
+  async getAllParticipants(includeDeleted = false): Promise<Participant[]> {
     return firstValueFrom(
       this.http.get<Participant[]>(`${this.apiUrl}/participants`, {
+        ...(includeDeleted ? { params: { includeDeleted: 'true' } } : {}),
         headers: this.getAuthHeaders(),
       })
+    );
+  }
+
+  async getParticipantById(
+    participantId: string,
+    includeDeleted = false
+  ): Promise<Participant> {
+    return firstValueFrom(
+      this.http.get<Participant>(
+        `${this.apiUrl}/participants/${encodeURIComponent(participantId)}`,
+        {
+          ...(includeDeleted ? { params: { includeDeleted: 'true' } } : {}),
+          headers: this.getAuthHeaders(),
+        }
+      )
+    );
+  }
+
+  async updateParticipantByAdmin(
+    participantId: string,
+    payload: UpdateParticipantAdminPayload
+  ): Promise<Participant> {
+    return firstValueFrom(
+      this.http.put<Participant>(
+        `${this.apiUrl}/participants/${encodeURIComponent(participantId)}`,
+        payload,
+        { headers: this.getAuthHeaders() }
+      )
+    );
+  }
+
+  async deleteParticipant(
+    participantId: string
+  ): Promise<SoftDeleteParticipantResponse> {
+    return firstValueFrom(
+      this.http.delete<SoftDeleteParticipantResponse>(
+        `${this.apiUrl}/participants/${encodeURIComponent(participantId)}`,
+        { headers: this.getAuthHeaders() }
+      )
+    );
+  }
+
+  async restoreParticipant(participantId: string): Promise<Participant> {
+    return firstValueFrom(
+      this.http.post<Participant>(
+        `${this.apiUrl}/participants/${encodeURIComponent(participantId)}/restore`,
+        {},
+        { headers: this.getAuthHeaders() }
+      )
+    );
+  }
+
+  async resetParticipantPassword(
+    participantId: string,
+    password?: string
+  ): Promise<ResetParticipantPasswordResponse> {
+    const body = password && password.trim() ? { password } : {};
+    return firstValueFrom(
+      this.http.post<ResetParticipantPasswordResponse>(
+        `${this.apiUrl}/participants/${encodeURIComponent(participantId)}/reset-password`,
+        body,
+        { headers: this.getAuthHeaders() }
+      )
     );
   }
 

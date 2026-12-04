@@ -280,4 +280,93 @@ describe('LocalDbService', () => {
     adminWheelReq.flush({ id: '1', name: 'Sofía', gifts: [], wheel_played: false });
     expect((await adminWheelPromise).wheel_played).toBeFalse();
   });
+
+  it('should call admin participant management, password reset, and change-password endpoints', async () => {
+    localStorage.setItem('auth_token', 'admin-tok');
+
+    const allWithDeletedPromise = service.getAllParticipants(true);
+    const allReq = httpMock.expectOne('/api/participants?includeDeleted=true');
+    expect(allReq.request.method).toBe('GET');
+    expect(allReq.request.headers.get('Authorization')).toBe('Bearer admin-tok');
+    allReq.flush([]);
+    expect(await allWithDeletedPromise).toEqual([]);
+
+    const updatePromise = service.updateParticipantByAdmin('10', {
+      name: 'Sofía Actualizada',
+      is_ready: true,
+    });
+    const updateReq = httpMock.expectOne('/api/participants/10');
+    expect(updateReq.request.method).toBe('PUT');
+    expect(updateReq.request.body).toEqual({ name: 'Sofía Actualizada', is_ready: true });
+    updateReq.flush({
+      id: '10',
+      name: 'Sofía Actualizada',
+      email: 'sofia@navidad2026.com',
+      gifts: [],
+      is_ready: true,
+    });
+    expect((await updatePromise).name).toBe('Sofía Actualizada');
+
+    const resetPromise = service.resetParticipantPassword('10');
+    const resetReq = httpMock.expectOne('/api/participants/10/reset-password');
+    expect(resetReq.request.method).toBe('POST');
+    expect(resetReq.request.body).toEqual({});
+    resetReq.flush({
+      ok: true,
+      participantId: '10',
+      email: 'sofia@navidad2026.com',
+      temporaryPassword: 'NewTemp123',
+      must_change_password: true,
+    });
+    const resetRes = await resetPromise;
+    expect(resetRes.temporaryPassword).toBe('NewTemp123');
+
+    const deletePromise = service.deleteParticipant('10');
+    const deleteReq = httpMock.expectOne('/api/participants/10');
+    expect(deleteReq.request.method).toBe('DELETE');
+    deleteReq.flush({
+      ok: true,
+      participant: { id: '10', name: 'Sofía Actualizada', gifts: [], is_deleted: true },
+      affectedGiverIds: ['1'],
+      requiresRedraw: true,
+    });
+    const deleteRes = await deletePromise;
+    expect(deleteRes.requiresRedraw).toBeTrue();
+
+    const restorePromise = service.restoreParticipant('10');
+    const restoreReq = httpMock.expectOne('/api/participants/10/restore');
+    expect(restoreReq.request.method).toBe('POST');
+    restoreReq.flush({
+      id: '10',
+      name: 'Sofía Actualizada',
+      gifts: [],
+      is_deleted: false,
+      deleted_at: null,
+    });
+    expect((await restorePromise).is_deleted).toBeFalse();
+
+    const changePassPromise = service.changePassword('NewTemp123', 'MyFinalPass2026!');
+    const changePassReq = httpMock.expectOne('/api/auth/change-password');
+    expect(changePassReq.request.method).toBe('POST');
+    expect(changePassReq.request.body).toEqual({
+      currentPassword: 'NewTemp123',
+      newPassword: 'MyFinalPass2026!',
+    });
+    changePassReq.flush({
+      data: {
+        ok: true,
+        user: {
+          id: 'u-10',
+          email: 'sofia@navidad2026.com',
+          role: 'authenticated',
+          must_change_password: false,
+          user_metadata: { username: 'Sofía Actualizada' },
+        },
+      },
+      error: null,
+    });
+    const changeRes = await changePassPromise;
+    expect(changeRes.error).toBeNull();
+    expect(changeRes.data?.ok).toBeTrue();
+  });
 });

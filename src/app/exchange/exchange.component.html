@@ -39,6 +39,7 @@
 
         <div class="header-actions">
             <button class="ghost" *ngIf="isAdminUser()" (click)="goToAdminDashboard()">Panel admin</button>
+            <button class="ghost" (click)="openChangePasswordModal()">Cambiar contraseña</button>
             <button class="ghost" (click)="signOut()">Cerrar sesión</button>
             <button class="primary" (click)="requestDraw()" [disabled]="isDrawn">
         {{ isDrawn ? 'Sorteo solicitado' : 'Solicitar sorteo' }}
@@ -108,7 +109,27 @@
             <p class="hint">Toca cualquier tarjeta para editarla o eliminarla.</p>
         </section>
 
-        <section class="card participation">
+        <section
+            class="card participation"
+            [class.secret-santa-assigned]="!!myAssignedFriend"
+            [class.secret-santa-revealed]="!!myAssignedFriend && wheelAlreadyPlayed">
+            <div class="santa-garland-lights" *ngIf="myAssignedFriend && wheelAlreadyPlayed" aria-hidden="true">
+                <span class="bulb b-red"></span>
+                <span class="bulb b-gold"></span>
+                <span class="bulb b-green"></span>
+                <span class="bulb b-warm"></span>
+                <span class="bulb b-red"></span>
+                <span class="bulb b-gold"></span>
+                <span class="bulb b-green"></span>
+                <span class="bulb b-warm"></span>
+                <span class="bulb b-red"></span>
+            </div>
+            <div class="santa-snow-flakes" *ngIf="myAssignedFriend && wheelAlreadyPlayed" aria-hidden="true">
+                <span class="flake f1">❄</span>
+                <span class="flake f2">✦</span>
+                <span class="flake f3">❆</span>
+                <span class="flake f4">✦</span>
+            </div>
             <ng-container *ngIf="!isDrawn; else assignedView">
                 <header>
                     <div>
@@ -137,7 +158,9 @@
             <ng-template #assignedView>
                 <header>
                     <div>
-                        <p class="eyebrow">Sorteo</p>
+                        <p class="eyebrow">
+                            {{ myAssignedFriend && wheelAlreadyPlayed ? '🎄 Sorteo confirmado · Navidad' : 'Sorteo' }}
+                        </p>
                         <h2>Tu amigo secreto</h2>
                     </div>
                     <p class="subtitle">Mantén el misterio pero revisa su lista para planear la sorpresa perfecta.</p>
@@ -145,25 +168,43 @@
 
                 <ng-container *ngIf="myAssignedFriend; else waiting">
                     <ng-container *ngIf="wheelAlreadyPlayed; else revealWheel">
-                        <div class="assigned-card glass">
-                            <img [src]="myAssignedFriend.avatarUrl || 'assets/default-avatar.png'" alt="Amigo secreto" />
-                            <div>
-                                <h3>{{ myAssignedFriend.name }}</h3>
-                                <p>{{ myAssignedFriend.gifts.length }} ideas guardadas</p>
+                        <div class="assigned-card glass festive-spotlight">
+                            <div class="festive-avatar-wrap">
+                                <img [src]="myAssignedFriend.avatarUrl || 'assets/default-avatar.png'" alt="Amigo secreto" />
+                                <span class="avatar-ornament" aria-hidden="true">🎄</span>
+                            </div>
+                            <div class="assigned-identity">
+                                <span class="festive-tag">✨ Tu elegido navideño</span>
+                                <h3 class="festive-friend-name">{{ myAssignedFriend.name }}</h3>
+                                <p class="festive-gift-counter">
+                                    🎁 {{ myAssignedFriend.gifts.length }} {{ myAssignedFriend.gifts.length === 1 ? 'idea guardada' : 'ideas guardadas' }}
+                                </p>
                             </div>
                         </div>
 
-                        <ul class="gift-grid alt">
-                            <li *ngFor="let g of myAssignedFriend.gifts" (click)="openGift(g)">
-                                <div class="gift-chip">
-                                    <div>
-                                        <p>{{ g.title }}</p>
-                                        <small>{{ g.store || g.link || 'Sin referencia' }}</small>
+                        <div class="festive-gifts-block">
+                            <div class="festive-gifts-header">
+                                <span>🎁 Lista de deseos de {{ myAssignedFriend.name }}</span>
+                                <small>Toca un regalo para ver detalles</small>
+                            </div>
+
+                            <div *ngIf="!myAssignedFriend.gifts.length" class="empty-state festive-empty">
+                                <p>Aún no ha registrado ideas de regalo.</p>
+                                <small>Vuelve pronto para consultar sus deseos navideños.</small>
+                            </div>
+
+                            <ul class="gift-grid alt festive-gifts" *ngIf="myAssignedFriend.gifts.length">
+                                <li *ngFor="let g of myAssignedFriend.gifts; let i = index" (click)="openFriendGiftPreview(g)" [style.animation-delay]="(i * 75) + 'ms'">
+                                    <div class="gift-chip festive-gift-chip">
+                                        <div>
+                                            <p>{{ g.title }}</p>
+                                            <small>{{ g.store || g.link || 'Sin referencia' }}</small>
+                                        </div>
+                                        <span class="festive-gift-icon" aria-hidden="true">🎁</span>
                                     </div>
-                                    <span>✨</span>
-                                </div>
-                            </li>
-                        </ul>
+                                </li>
+                            </ul>
+                        </div>
                     </ng-container>
 
                     <ng-template #revealWheel>
@@ -295,6 +336,56 @@
         </div>
     </div>
 
+    <!-- MODAL PREVIEW REGALO AMIGO SECRETO -->
+    <div class="modal" *ngIf="previewFriendGift">
+        <div class="modal-backdrop" (click)="closeFriendGiftPreview()"></div>
+        <div class="modal-card glass friend-gift-preview-card" role="dialog" aria-modal="true" aria-labelledby="friend-gift-title">
+            <button type="button" class="modal-close" (click)="closeFriendGiftPreview()" aria-label="Cerrar">×</button>
+
+            <header>
+                <p class="eyebrow">🎁 Regalo de {{ myAssignedFriend?.name || 'tu amigo secreto' }}</p>
+                <h3 id="friend-gift-title">{{ previewFriendGift.title }}</h3>
+            </header>
+
+            <div class="preview-details">
+                <div class="preview-row">
+                    <span>Tienda o lugar sugerido</span>
+                    <strong>{{ previewFriendGift.store || 'No especificada' }}</strong>
+                </div>
+
+                <div class="preview-row">
+                    <span>Enlace de referencia</span>
+                    <ng-container *ngIf="getSafeGiftLink(previewFriendGift.link) as safeUrl; else plainOrNoLink">
+                        <a
+                            class="preview-link"
+                            [href]="safeUrl"
+                            target="_blank"
+                            rel="noopener noreferrer">
+                            {{ safeUrl }} ↗
+                        </a>
+                    </ng-container>
+                    <ng-template #plainOrNoLink>
+                        <strong class="preview-muted">
+                            {{ previewFriendGift.link || 'Sin enlace registrado' }}
+                        </strong>
+                    </ng-template>
+                </div>
+            </div>
+
+            <div class="modal-actions preview-actions">
+                <button type="button" class="ghost" (click)="closeFriendGiftPreview()">Cerrar</button>
+                <a
+                    *ngIf="getSafeGiftLink(previewFriendGift.link) as safeUrl"
+                    class="primary external-link-btn"
+                    [href]="safeUrl"
+                    target="_blank"
+                    rel="noopener noreferrer">
+                    Abrir enlace en nueva ventana ↗
+                </a>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL EDITAR REGALO -->
     <div class="modal" *ngIf="selectedGift">
         <div class="modal-backdrop" (click)="closeGift()"></div>
@@ -377,3 +468,11 @@
         </div>
     </div>
 </div>
+
+<app-change-password-modal
+    [open]="showChangePasswordModal()"
+    [forced]="mustChangePassword()"
+    (closed)="closeChangePasswordModal()"
+    (passwordChanged)="onPasswordChanged()"
+    (signOutRequested)="signOut()">
+</app-change-password-modal>
